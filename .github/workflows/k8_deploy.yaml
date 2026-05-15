@@ -1,0 +1,71 @@
+name: Deploy to K8
+on:
+  workflow_call:
+    inputs:
+      ARTIFACT_REPO:
+        required: true
+        type: string 
+      NAMESPACE:
+        required: true
+        type: string 
+      ENVIRONMENT:
+        required: true
+        type: string 
+      IMAGE_NAME:
+        required: true
+        type: string 
+      DEPLOYMENT_NAME:
+        required: true
+        type: string
+        
+    secrets:
+      GKE_ZONE:
+        required: true  
+      GKE_CLUSTER:
+        required: true
+      GKE_SA_KEY:
+        required: true
+
+env: 
+  GKE_SA_KEY: ${{ secrets.GKE_SA_KEY }} 
+  GKE_CLUSTER: ${{ secrets.GKE_CLUSTER }} 
+  GKE_ZONE: ${{ secrets.GKE_ZONE }} 
+  DEPLOYMENT_NAME: ${{ inputs.DEPLOYMENT_NAME }} 
+  IMAGE_NAME: ${{ inputs.IMAGE_NAME }} 
+  ARTIFACT_REPO: ${{ inputs.ARTIFACT_REPO }}
+  ENVIRONMENT: ${{ inputs.ENVIRONMENT }}
+  NAMESPACE: ${{ inputs.NAMESPACE }}
+
+jobs:
+  Deploy_To_K8:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        
+      # Extract branch for docker tag
+      - name: Get branch name
+        run: echo "BRANCH=${GITHUB_REF##*/}" >> $GITHUB_ENV
+
+      # Setup gcloud CLI
+      - id: 'auth'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ env.GKE_SA_KEY }}'
+
+      - name: 'Set up Cloud SDK'
+        uses: google-github-actions/setup-gcloud@v2
+
+      # Get the GKE credentials so we can deploy to the cluster
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          location: ${{ env.GKE_ZONE }}
+
+      # Deploy the Docker image to the GKE cluster
+      - name: Deploy
+        run: |-
+          # Ensure manifests are applied first (including the secret)
+          kubectl apply -f k8s/${{ env.ENVIRONMENT }}/ -n ${{ env.NAMESPACE }}
+          kubectl set image deployment/${{ env.DEPLOYMENT_NAME }} ${{ env.IMAGE_NAME }}=${{ env.ARTIFACT_REPO }}:${{ env.ENVIRONMENT }}-${{ env.BRANCH }}-gha${{ github.run_number }} -n ${{ env.NAMESPACE }}
+          kubectl rollout status deployment/${{ env.DEPLOYMENT_NAME }} -n ${{ env.NAMESPACE }}

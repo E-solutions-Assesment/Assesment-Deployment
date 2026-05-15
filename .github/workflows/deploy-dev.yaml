@@ -1,0 +1,35 @@
+name: Deploy_dev_app 
+on:
+  push:
+    branches:
+      - develop
+
+jobs: 
+  # Docker Build
+  Artifact_Build :
+    uses: ./.github/workflows/artifact_build.yaml
+    secrets:
+      GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
+    with:
+      # e.g., us-central1-docker.pkg.dev/project/repo/image
+      ARTIFACT_REPO: ${{ vars.ARTIFACT_REPO }}
+      ENVIRONMENT: dev
+      PULL_ENV_FROM_SECRET: false
+      ENV_PATH: app/.env
+      FILE: app/Dockerfile
+      CONTEXT: app/
+
+  # Deploy On Dev K8
+  Deploy_On_Dev_K8 : 
+    needs: Artifact_Build
+    uses: ./.github/workflows/k8_deploy.yaml
+    secrets:
+      GKE_SA_KEY: ${{ secrets.GCP_CREDENTIALS }} 
+      GKE_CLUSTER: ${{ secrets.GKE_DEV_CLUSTER }}
+      GKE_ZONE: ${{ secrets.GKE_DEV_ZONE }}
+    with:
+      DEPLOYMENT_NAME: esol-assmnt-dev
+      IMAGE_NAME: esol-assmnt-dev 
+      ARTIFACT_REPO: ${{ vars.ARTIFACT_REPO }}
+      ENVIRONMENT: dev
+      NAMESPACE: esol-assmnt-dev

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: esol-assmnt-dev-svc
+  labels:
+    app: esol-assmnt-dev
+spec:
+  type: ClusterIP
+  selector:
+    app: esol-assmnt-dev
+  ports:
+    - port: 80
+      targetPort: 8000
+      protocol: TCP
+      name: http

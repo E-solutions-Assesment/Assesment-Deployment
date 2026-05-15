@@ -1,0 +1,80 @@
+name: Artifact Build 
+on:
+  workflow_call:
+    inputs:
+      ARTIFACT_REPO:
+        required: true
+        type: string   
+      ENVIRONMENT:
+        required: true
+        type: string  
+      FILE:
+        required: true
+        type: string
+      CONTEXT: 
+        required: true
+        type: string
+      PULL_ENV_FROM_SECRET:
+        required: false
+        type: boolean 
+      ENV_PATH:
+        required: false
+        type: string
+               
+    secrets:
+      GCP_CREDENTIALS:
+       required: true
+      ENV: 
+        required: false
+      
+env: 
+  ARTIFACT_REPO: ${{ inputs.ARTIFACT_REPO }}
+  ENVIRONMENT: ${{ inputs.ENVIRONMENT }}
+  FILE: ${{ inputs.FILE }}
+  CONTEXT: ${{ inputs.CONTEXT }}
+  ENV_PATH: ${{ inputs.ENV_PATH}}
+  
+jobs:
+  Artifact_Build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      # Extract branch for docker tag
+      - name: Get branch name
+        run: echo "BRANCH=${GITHUB_REF##*/}" >> $GITHUB_ENV
+        
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        
+      # Setup gcloud CLI & Auth for Artifact Registry
+      - id: 'auth'
+        uses: 'google-github-actions/auth@v2'
+        with:
+          credentials_json: '${{ secrets.GCP_CREDENTIALS }}'
+
+      - name: 'Set up Cloud SDK'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: 'Configure Docker Auth'
+        run: |-
+          gcloud --quiet auth configure-docker $(echo ${{ env.ARTIFACT_REPO }} | cut -d'/' -f1)
+
+      # Pull environment file from secret
+      - name: Pull ENV 
+        if: ${{ inputs.PULL_ENV_FROM_SECRET }}  
+        run: |
+          echo "$ENV" >> ${{ env.ENV_PATH}}
+        shell: bash
+        env:
+          ENV: ${{ secrets.ENV }} 
+      
+      # Build the Docker image
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          push: true
+          tags: ${{ env.ARTIFACT_REPO }}:${{ env.ENVIRONMENT }}-${{ env.BRANCH }}-gha${{ github.run_number }}
+          file: ${{ env.FILE}}
+          context: ${{ env.CONTEXT}}

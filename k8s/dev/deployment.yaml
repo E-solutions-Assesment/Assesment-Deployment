@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esol-assmnt-dev
+  labels:
+    app: esol-assmnt-dev
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: esol-assmnt-dev
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 25%
+      maxSurge: 25%
+  template:
+    metadata:
+      labels:
+        app: esol-assmnt-dev
+    spec:
+      serviceAccountName: default
+      volumes:
+        - name: env
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: "esol-assmnt-dev-spc"
+      containers:
+        - name: esol-assmnt-dev
+          image: esol-assmnt-dev:latest
+          resources:
+            limits:
+              cpu: '1'
+              memory: 512Mi
+            requests:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: env
+              mountPath: /app/.env
+              subPath: .env
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8000
+            timeoutSeconds: 1
+            periodSeconds: 10
+            successThreshold: 1
+            failureThreshold: 3
+          imagePullPolicy: Always
+      restartPolicy: Always
